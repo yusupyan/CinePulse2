@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CinePulse — unit-тесты доменной логики</title>
+  <style>
+    body { background: #0B0B12; color: #F4F4FA; font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; padding: 24px; }
+    h1 { font-size: 20px; } h2 { font-size: 16px; margin-top: 28px; }
+    .sum { color: #9B9BB4; font-size: 14px; margin-bottom: 16px; }
+    .ok { color: #3DDC97; } .fail { color: #FF7A8F; }
+    ul { list-style: none; padding: 0; margin: 8px 0; }
+    li { font-size: 13.5px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.06); font-family: Consolas, monospace; }
+    .msg { color: #FF7A8F; }
+  </style>
+</head>
+<body>
+  <h1>CinePulse — unit-тесты доменной логики (ТЗ §9.1)</h1>
+  <p class="sum" id="summary">…</p>
+  <div id="out"></div>
+
+  <!-- тот же порядок подключения, что в index.html -->
+  <script src="../js/domain/vectors.js"></script>
+  <script src="../js/data/movies.js"></script>
+  <script src="../js/data/questions.js"></script>
+  <script src="../js/domain/profile.js"></script>
+  <script src="../js/domain/recommend.js"></script>
+
+  <script>
+  (function () {
+    'use strict';
+    const D = window.CP.Domain;
+    const zero = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const unit0 = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const unit1 = [0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    const sections = [];
+
+    function section(title) {
+      const s = { title: title, tests: [] };
+      sections.push(s);
+      return function (name, fn) {
+        try { fn(); s.tests.push({ name: name, ok: true }); }
+        catch (e) { s.tests.push({ name: name, ok: false, msg: e.message }); }
+      };
+    }
+
+    function eq(actual, expected, label, eps) {
+      eps = eps === undefined ? 1e-9 : eps;
+      const a = Math.abs(actual - expected);
+      if (!(a <= eps)) throw new Error(label + ': ожидалось ' + expected + ', получено ' + actual);
+    }
+    function truthy(cond, msg) { if (!cond) throw new Error(msg || 'условие не выполнено'); }
+    function throws(fn, ErrType, msg) {
+      try { fn(); } catch (e) {
+        if (ErrType && !(e instanceof ErrType)) throw new Error('ожидался ' + ErrType.name + ', получен ' + e.constructor.name + ': ' + e.message);
+        return;
+      }
+      throw new Error(msg || 'ожидалось исключение, но его не было');
+    }
+
+    // ---------------- RatingValue ----------------
+    let t = section('RatingValue: шкала 1–5');
+    t('принимает 1..5', function () {
+      [1, 2, 3, 4, 5].forEach(function (v) { D.RatingValue.validate(v); });
+    });
+    t('отклоняет 0 и 6', function () {
+      throws(function () { D.RatingValue.validate(0); }, RangeError);
+      throws(function () { D.RatingValue.validate(6); }, RangeError);
+    });
+    t('отклоняет нецелые', function () {
+      throws(function () { D.RatingValue.validate(3.5); }, TypeError);
+      throws(function () { D.RatingValue.validate(4.0001); }, TypeError);
+    });
+    t('отклоняет некорректный тип данных', function () {
+      throws(function () { D.RatingValue.validate('4'); }, TypeError);
+      throws(function () { D.RatingValue.validate(null); }, TypeError);
+      throws(function () { D.RatingValue.validate(NaN); }, TypeError);
+    });
+
+    // ---------------- Нормализация оценок ----------------
+    t = section('Нормализация оценок: s = (rating − 3) / 2');
+    t('1 → −1', function () { eq(D.normalizeRating(1), -1); });
+    t('2 → −0.5', function () { eq(D.normalizeRating(2), -0.5); });
+    t('3 → 0', function () { eq(D.normalizeRating(3), 0); });
+    t('4 → 0.5', function () { eq(D.normalizeRating(4), 0.5); });
+    t('5 → 1', function () { eq(D.normalizeRating(5), 1); });
+    t('оценка вне 1..5 отклоняется', function () {
+      throws(function () { D.normalizeRating(0); }, RangeError);
+      throws(function () { D.normalizeRating(99); }, RangeError);
+    });
+
+    // ---------------- λ ----------------
+    t = section('Коэффициент λ = k / (k + n_eff), k = 10');
+    t('λ(0) = 1', function () { eq(D.computeLambda(0), 1); });
+    t('λ(10) = 0.5', function () { eq(D.computeLambda(10), 0.5); });
+    t('λ(100) ≈ 0.091', function () {
+      const v = D.computeLambda(100);
+      eq(v, 10 / 110, 'точное значение');
+      truthy(Math.abs(v - 0.091) < 0.001, 'λ(100) должен быть ≈ 0.091');
+    });
+    t('отрицательный n_eff отклоняется', function () {
+      throws(function () { D.computeLambda(-1); }, RangeError);
+    });
+
+    // ---------------- Анкета → профиль ----------------
+    t = section('PreferenceProfileBuilder: 12 вопросов → 10 характеристик');
+    t('известные ответы дают ожидаемый вектор', function () {
+      // q1=5 → драма 1.0; q3=3 → триллер 0.5; q11=4 → созерцание (3/4)·0.5, драма (3/4)·0.5;
+      // q12 вариант 1 → драма 0.8, созерцание 0.5
+      const answers = [
+        { id: 'q1', value: 5 }, { id: 'q2', value: 1 }, { id: 'q3', value: 3 }, { id: 'q4', value: 1 },
+        { id: 'q5', value: 1 }, { id: 'q6', value: 1 }, { id: 'q7', value: 1 }, { id: 'q8', value: 1 },
+        { id: 'q9', value: 1 }, { id: 'q10', value: 1 }, { id: 'q11', value: 4 }, { id: 'q12', value: 1 }
+      ];
+      const v = D.PreferenceProfileBuilder.build(answers);
+      eq(v[0], (1.0 + 0.375 + 0.8) / 3, 'драма — среднее трёх вкладов');
+      eq(v[2], 0.5, 'триллер');
+      eq(v[9], (0 + 0.375 + 0.5) / 3, 'созерцательность — среднее трёх вкладов');
+      eq(v[1], 0, 'комедия');
+    });
+    t('максимальные Лайкерт-ответы дают известный вектор (правило среднего)', function () {
+      // Все Лайкерт-ответы = 5, выбор в q12 — вариант 0 («Развлечься и отдохнуть»).
+      // драма = (1 + 0.5)/2; комедия = (1 + 0.5)/2; позитивность = (1 + 0.8)/2;
+      // созерцательность = (1 + 0.5)/2; остальные — по 1.
+      const answers = CP.QUESTIONNAIRE.map(function (q) {
+        return { id: q.id, value: q.kind === 'likert' ? 5 : 0 };
+      });
+      const expected = [0.75, 0.75, 1, 1, 1, 1, 1, 0.9, 1, 0.75];
+      const v = D.PreferenceProfileBuilder.build(answers);
+      v.forEach(function (x, i) { eq(x, expected[i], 'координата ' + i); });
+    });
+    t('минимальные Лайкерт-ответы: выбор в q12 всё равно вносит вклад', function () {
+      // Все Лайкерт-ответы = 1 → вклады 0; q12 вариант 0 («Развлечься и отдохнуть»)
+      // добавляет позитивность 0.8 и комедию 0.5 → средние (0+0.8)/2 = 0.4 и (0+0.5)/2 = 0.25.
+      const answers = CP.QUESTIONNAIRE.map(function (q) {
+        return { id: q.id, value: q.kind === 'likert' ? 1 : 0 };
+      });
+      const expected = [0, 0.25, 0, 0, 0, 0, 0, 0.4, 0, 0];
+      const v = D.PreferenceProfileBuilder.build(answers);
+      v.forEach(function (x, i) { eq(x, expected[i], 'координата ' + i); });
+    });
+    t('пропущенный ответ отклоняется', function () {
+      throws(function () { D.PreferenceProfileBuilder.build([{ id: 'q1', value: 3 }]); }, Error);
+    });
+    t('ответ вне 1..5 отклоняется', function () {
+      const answers = CP.QUESTIONNAIRE.map(function (q) { return { id: q.id, value: q.kind === 'likert' ? 7 : 0 }; });
+      throws(function () { D.PreferenceProfileBuilder.build(answers); }, RangeError);
+    });
+    t('вектор в диапазоне [0;1]', function () {
+      const answers = CP.QUESTIONNAIRE.map(function (q) { return { id: q.id, value: q.kind === 'likert' ? 4 : 1 }; });
+      const v = D.PreferenceProfileBuilder.build(answers);
+      v.forEach(function (x, i) { truthy(x >= 0 && x <= 1, 'координата ' + i + ' вне [0;1]: ' + x); });
+    });
+
+    // ---------------- PreferenceProfileUpdater ----------------
+    t = section('PreferenceProfileUpdater: смешивание анкеты и истории');
+    t('нет истории → профиль = анкета, λ = 1', function () {
+      const qv = [0.2, 0.4, 0, 0, 0, 0, 0, 0, 0, 0.9];
+      const r = D.PreferenceProfileUpdater.update(qv, []);
+      eq(r.lambda, 1);
+      eq(r.nEff, 0);
+      r.profile.forEach(function (x, i) { eq(x, qv[i], 'координата ' + i); });
+    });
+    t('только нейтральные оценки → история не влияет, деления на ноль нет', function () {
+      const qv = [0.2, 0.4, 0, 0, 0, 0, 0, 0, 0, 0.9];
+      const ratings = [{ vector: unit0, rating: 3 }, { vector: unit1, rating: 3 }];
+      const r = D.PreferenceProfileUpdater.update(qv, ratings);
+      eq(r.lambda, 1);
+      eq(r.nEff, 0);
+      r.history.forEach(function (x) { eq(x, 0); });
+      r.profile.forEach(function (x, i) { eq(x, qv[i], 'координата ' + i); });
+    });
+    t('отрицательная оценка тянет историю вниз, профиль может быть отрицательным', function () {
+      const r = D.PreferenceProfileUpdater.update(zero.slice(), [{ vector: unit0, rating: 1 }]);
+      eq(r.nEff, 1);
+      eq(r.lambda, 10 / 11);
+      eq(r.history[0], -1);
+      eq(r.profile[0], -1 / 11, 'λ·0 + (1−λ)·(−1)');
+    });
+    t('смешивание двух оценок по формуле', function () {
+      const m1 = [0.5].concat(zero.slice(1));
+      const m2 = [0.25].concat(zero.slice(1));
+      const r = D.PreferenceProfileUpdater.update(zero.slice(), [{ vector: m1, rating: 5 }, { vector: m2, rating: 1 }]);
+      eq(r.nEff, 2);
+      eq(r.history[0], (1 * 0.5 - 1 * 0.25) / 2, '(s₁·M₁ + s₂·M₂) / Σ|s|');
+      eq(r.profile[0], (2 / 12) * 0.125, 'λ·0 + (1−λ)·U_history[0]');
+    });
+    t('оценка вне шкалы отклоняется', function () {
+      throws(function () { D.PreferenceProfileUpdater.update(zero.slice(), [{ vector: unit0, rating: 6 }]); }, RangeError);
+    });
+    t('вектор фильма неверной размерности отклоняется', function () {
+      throws(function () { D.PreferenceProfileUpdater.update(zero.slice(), [{ vector: [1, 2, 3], rating: 5 }]); }, RangeError);
+    });
+
+    // ---------------- CosineSimilarity ----------------
+    t = section('Косинусное сходство');
+    t('идентичные векторы → 1', function () {
+      const v = [0.3, 0.7, 0, 0, 0, 0, 0, 0, 0, 0.5];
+      eq(D.cosineSimilarity(v, v.slice()), 1);
+    });
+    t('ортогональные векторы → 0', function () {
+      eq(D.cosineSimilarity(unit0, unit1), 0);
+    });
+    t('противоположные векторы → −1', function () {
+      eq(D.cosineSimilarity(unit0, [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0]), -1);
+    });
+    t('нулевые векторы → 0 без NaN', function () {
+      eq(D.cosineSimilarity(zero, unit0), 0);
+      eq(D.cosineSimilarity(unit0, zero), 0);
+      eq(D.cosineSimilarity(zero, zero), 0);
+    });
+    t('несовпадающая размерность отклоняется', function () {
+      throws(function () { D.cosineSimilarity(unit0, [1, 0]); }, RangeError);
+    });
+    t('отрицательные компоненты профиля обрабатываются', function () {
+      const u = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      eq(D.cosineSimilarity(u, unit0), -1);
+      eq(D.cosineSimilarity(u, [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 1);
+    });
+    t('некорректные значения отклоняются', function () {
+      throws(function () { D.cosineSimilarity([NaN].concat(zero.slice(1)), unit0); }, TypeError);
+      throws(function () { D.cosineSimilarity('x', unit0); }, TypeError);
+    });
+
+    // ---------------- RecommendationGenerator ----------------
+    function fakeMovie(id, title, vector, extra) {
+      return Object.assign({ id: id, title: title, vector: vector }, extra || {});
+    }
+    const mBest = fakeMovie('best', 'Абсолют', unit0);
+    const mMid = fakeMovie('mid', 'Средний', unit1);
+    const mNeg = fakeMovie('neg', 'Против', [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const mRated = fakeMovie('rated', 'Оценён', unit0);
+    const mNotInt = fakeMovie('notint', 'Неинтересно', unit0);
+    const catalog = [mBest, mMid, mNeg, mRated, mNotInt];
+
+    t = section('RecommendationGenerator');
+    t('сортировка по убыванию сходства', function () {
+      const r = D.RecommendationGenerator.generate(unit0, catalog, {
+        ratingsByMovie: { rated: 5 },
+        excludedByMovie: { notint: 'notInterested' },
+        topN: 10
+      });
+      truthy(r.items.length === 3, 'не оценённые и не исключённые: 3');
+      truthy(r.items[0].movie.id === 'best' && r.items[0].similarity === 1, 'первым — наибольшее сходство');
+      truthy(r.items[2].movie.id === 'neg', 'последним — отрицательное сходство');
+    });
+    t('оценённые фильмы исключаются', function () {
+      const r = D.RecommendationGenerator.generate(unit0, catalog, {
+        ratingsByMovie: { rated: 5 }, topN: 10
+      });
+      truthy(r.items.every(function (i) { return i.movie.id !== 'rated'; }), 'оценённый попал в список');
+    });
+    t('фильмы с фидбеком «неинтересно» исключаются', function () {
+      const r = D.RecommendationGenerator.generate(unit0, catalog, {
+        excludedByMovie: { notint: 'notInterested' }, topN: 10
+      });
+      truthy(r.items.every(function (i) { return i.movie.id !== 'notint'; }), 'исключённый попал в список');
+    });
+    t('topN ограничивает список', function () {
+      const r = D.RecommendationGenerator.generate(unit0, catalog, { topN: 2 });
+      truthy(r.items.length === 2, 'ожидались 2 элемента, получено ' + r.items.length);
+    });
+    t('недостаточное количество кандидатов → сколько есть', function () {
+      const two = [mBest, mMid];
+      const r = D.RecommendationGenerator.generate(unit0, two, { topN: 10 });
+      truthy(r.items.length === 2, 'ожидались 2 элемента');
+    });
+    t('пустой каталог → пустой результат без ошибок', function () {
+      const r = D.RecommendationGenerator.generate(unit0, [], { topN: 10 });
+      truthy(r.items.length === 0);
+    });
+    t('равные сходства → стабильный tie-break по названию', function () {
+      const a = fakeMovie('a', 'Бета', unit0);
+      const b = fakeMovie('b', 'Альфа', unit0);
+      const r = D.RecommendationGenerator.generate(unit0, [a, b], { topN: 10 });
+      truthy(r.items[0].movie.title === 'Альфа' && r.items[1].movie.title === 'Бета', 'ожидался порядок по названию');
+    });
+    t('объяснение рекомендации — топ-3 положительных вклада', function () {
+      const profile = [0.9, 0, 0.8, 0, 0, 0.7, 0, 0, 0.6, 0];
+      const movieV = [0.8, 0, 0.9, 0, 0, 0.5, 0, 0, 0.2, 0];
+      const reasons = D.explainRecommendation(profile, movieV);
+      truthy(reasons.length === 3, 'ожидались 3 причины');
+      eq(reasons[0].contribution, 0.9 * 0.8, 'драма — наибольший вклад');
+    });
+
+    // ---------------- Целостность данных ----------------
+    t = section('Каталог и анкета: целостность');
+    t('все векторы каталога валидны и в [0;1]', function () {
+      CP.MOVIES.forEach(function (m) {
+        D.MovieFeatureVector.fromArray(m.vector);
+        truthy(m.id && m.title && m.year, 'у фильма ' + m.id + ' нет метаданных');
+        truthy(m.desc && m.desc.length > 10, 'у фильма ' + m.id + ' нет описания');
+      });
+    });
+    t('в каталоге нет фильмов с одинаковыми id', function () {
+      const ids = CP.MOVIES.map(function (m) { return m.id; });
+      truthy(new Set(ids).size === ids.length, 'есть дубликаты id');
+    });
+    t('анкета: ровно 12 вопросов, все 10 характеристик задействованы', function () {
+      truthy(CP.QUESTIONNAIRE.length === 12, 'вопросов: ' + CP.QUESTIONNAIRE.length);
+      const used = {};
+      CP.QUESTIONNAIRE.forEach(function (q) {
+        if (q.kind === 'likert') {
+          Object.keys(q.map).forEach(function (k) { used[k] = true; });
+        } else {
+          q.options.forEach(function (o) {
+            Object.keys(o.map).forEach(function (k) { used[k] = true; });
+          });
+        }
+      });
+      truthy(Object.keys(used).length === 10, 'задействовано характеристик: ' + Object.keys(used).length);
+    });
+
+    // ---------------- вывод ----------------
+    const out = document.getElementById('out');
+    let passed = 0, total = 0;
+    sections.forEach(function (s) {
+      let html = '<h2>' + s.title + '</h2><ul>';
+      s.tests.forEach(function (r) {
+        total++;
+        if (r.ok) passed++;
+        html += '<li class="' + (r.ok ? 'ok' : 'fail') + '">' + (r.ok ? '✔' : '✘') + ' ' + r.name +
+          (r.ok ? '' : ' — <span class="msg">' + r.msg + '</span>') + '</li>';
+      });
+      html += '</ul>';
+      out.innerHTML += html;
+    });
+    document.getElementById('summary').textContent =
+      'Пройдено: ' + passed + ' из ' + total + (passed === total ? ' — все тесты зелёные ✔' : ' — есть падения ✘');
+    console.log('CinePulse tests: ' + passed + '/' + total);
+  })();
+  </script>
+</body>
+</html>

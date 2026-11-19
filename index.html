@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CinePulse — кино в такт твоему вкусу</title>
+  <meta name="description" content="CinePulse — персональные рекомендации фильмов: пройди анкету из 12 кадров, оценивай фильмы звёздами и получай подборку под свой вкус.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF3D5A'/%3E%3Cstop offset='1' stop-color='%238B5CF6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M6 16h5l2-6 4 12 3-9 2 3h4' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Кинозерно поверх всего интерфейса -->
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- ================= ЛЕНДИНГ ================= -->
+  <section id="view-landing" class="view" hidden>
+    <header class="landing-header">
+      <button class="brand brand-btn" id="brand-landing" type="button" aria-label="CinePulse — на главную">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="34" height="34"><defs><linearGradient id="lg-brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF3D5A"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#lg-brand)"/><path class="brand-pulse-line" d="M6 16h5l2-6 4 12 3-9 2 3h4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="brand-name">CinePulse</span>
+      </button>
+    </header>
+
+    <div class="hero">
+      <div class="hero-ecg" aria-hidden="true">
+        <svg viewBox="0 0 720 120" preserveAspectRatio="none" aria-hidden="true">
+          <path class="ecg-base" d="M0 62 H110 L128 62 138 22 152 98 166 34 178 62 H300 L318 62 328 18 342 102 356 30 368 62 H500 L518 62 528 26 542 96 556 36 568 62 H720" fill="none" stroke-width="2"/>
+          <path class="ecg-live" d="M0 62 H110 L128 62 138 22 152 98 166 34 178 62 H300 L318 62 328 18 342 102 356 30 368 62 H500 L518 62 528 26 542 96 556 36 568 62 H720" fill="none" stroke-width="2.5"/>
+        </svg>
+      </div>
+      <h1 class="hero-title">Кино, которое <span class="grad-text">бьётся в такт</span> твоему вкусу</h1>
+      <p class="hero-sub">Пройди анкету из 12 кадров — получи свой цифровой портрет вкуса. Оценивай фильмы звёздами, и CinePulse подберёт картины под твой ритм.</p>
+      <div class="hero-cta">
+        <div class="cta-row">
+          <button id="btn-start" class="btn btn-primary btn-lg">Создать аккаунт</button>
+          <button id="btn-login" class="btn btn-ghost btn-lg" hidden>Войти</button>
+        </div>
+        <div id="existing-users" class="existing-users" hidden>
+          <span class="existing-label">Выбери аккаунт:</span>
+          <div id="existing-users-list" class="existing-list"></div>
+        </div>
+      </div>
+      <div class="hero-steps">
+        <div class="step-card">
+          <span class="step-num">01</span>
+          <h3>Анкета из 12 кадров</h3>
+          <p>12 быстрых вопросов — и у тебя готов стартовый портрет вкуса из 10 характеристик.</p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">02</span>
+          <h3>Оценки 1–5</h3>
+          <p>Ставь фильмам звёзды. Каждая оценка делает портрет точнее — рекомендации подстраиваются под тебя.</p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">03</span>
+          <h3>Пульс совпадения</h3>
+          <p>Видишь понятный процент совпадения фильма с твоим вкусом и короткое объяснение, почему именно он.</p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="landing-footer">
+      <p>Учебный проект команды CinePulse. Каталог фильмов и их характеристики — тестовые данные для разработки.</p>
+    </footer>
+  </section>
+
+  <!-- ================= РЕГИСТРАЦИЯ ================= -->
+  <section id="view-register" class="view" hidden>
+    <div class="center-wrap">
+      <div class="panel register-panel">
+        <button class="icon-btn panel-back" id="btn-register-back" aria-label="Назад">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        </button>
+        <h2>Создание аккаунта</h2>
+        <p class="panel-sub">Имя и возраст нужны, чтобы подобрать для тебя фильмы. Логин система создаст сама.</p>
+        <form id="register-form" novalidate>
+          <label class="field">
+            <span class="field-label">Имя</span>
+            <input type="text" id="reg-name" name="name" maxlength="40" autocomplete="nickname" placeholder="Как к тебе обращаться?">
+          </label>
+          <label class="field">
+            <span class="field-label">Возрастная категория</span>
+            <select id="reg-age" name="ageCategory"></select>
+          </label>
+          <p id="register-error" class="form-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-lg btn-block">Создать и пройти анкету</button>
+        </form>
+        <p class="panel-note">Учебный проект: аккаунт хранится локально в твоём браузере, пароль не нужен.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= АНКЕТА ================= -->
+  <section id="view-quiz" class="view" hidden>
+    <div class="quiz-wrap">
+      <div class="quiz-top">
+        <button class="icon-btn" id="btn-quiz-abort" aria-label="Прервать анкету">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="quiz-counter" id="quiz-counter">кадр 1 / 12</div>
+        <div class="quiz-logo-mini" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="8" fill="url(#lg-brand)"/><path d="M6 16h5l2-6 4 12 3-9 2 3h4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+      <!-- Прогресс-плёнка: 12 перфораций -->
+      <div class="reel" id="quiz-reel" role="progressbar" aria-label="Прогресс анкеты"></div>
+
+      <div class="quiz-card" id="quiz-card">
+        <!-- вопрос рендерится из js/app.js -->
+      </div>
+
+      <div class="quiz-nav">
+        <button class="btn btn-ghost" id="btn-quiz-prev">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+          Назад
+        </button>
+        <button class="btn btn-primary" id="btn-quiz-next" disabled>
+          Далее
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ПРИЛОЖЕНИЕ ================= -->
+  <section id="view-app" class="view" hidden>
+    <header class="app-header">
+      <button class="brand brand-btn" id="brand-app" type="button" aria-label="CinePulse — на главную">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="30" height="30"><rect width="32" height="32" rx="8" fill="url(#lg-brand)"/><path class="brand-pulse-line" d="M6 16h5l2-6 4 12 3-9 2 3h4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="brand-name">CinePulse</span>
+      </button>
+      <nav class="tabs" aria-label="Разделы">
+        <button class="tab is-active" data-tab="recs">Для тебя</button>
+        <button class="tab" data-tab="catalog">Каталог</button>
+        <button class="tab" data-tab="ratings">Мои оценки</button>
+        <button class="tab" data-tab="profile">Профиль</button>
+      </nav>
+      <div class="user-chip">
+        <span id="header-user-name" class="user-chip-name"></span>
+        <button class="icon-btn" id="btn-logout" aria-label="Выйти">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- ДЛЯ ТЕБЯ -->
+      <div id="tab-recs" class="tab-panel">
+        <div class="tab-head">
+          <div>
+            <h2>Для тебя<span id="recs-user-name" class="tab-head-accent"></span></h2>
+            <p class="tab-note" id="recs-note"></p>
+          </div>
+          <div class="lambda-chip" id="lambda-chip" title="Сколько весят ответы анкеты, а сколько — твои оценки"></div>
+        </div>
+        <div id="recs-grid" class="cards-grid"></div>
+        <div class="recs-more">
+          <button id="btn-show-more" class="btn btn-ghost" hidden>Показать ещё</button>
+        </div>
+        <div id="recs-empty" class="empty-state" hidden></div>
+      </div>
+
+      <!-- КАТАЛОГ -->
+      <div id="tab-catalog" class="tab-panel" hidden>
+        <div class="tab-head">
+          <div>
+            <h2>Каталог</h2>
+            <p class="tab-note" id="catalog-count"></p>
+          </div>
+          <label class="search-box">
+            <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="M11 7.5a3.5 3.5 0 0 1 3.5 3.5"/>
+              <path d="M20 20l-3.8-3.8"/>
+              <path d="M16.5 16.5L21 21"/>
+            </svg>
+            <input type="search" id="catalog-search" placeholder="Найти фильм…" aria-label="Поиск фильма по названию">
+          </label>
+        </div>
+        <div id="catalog-grid" class="cards-grid"></div>
+        <div id="catalog-empty" class="empty-state" hidden>Ничего не найдено. Попробуй другое название.</div>
+      </div>
+
+      <!-- МОИ ОЦЕНКИ -->
+      <div id="tab-ratings" class="tab-panel" hidden>
+        <div class="tab-head">
+          <div>
+            <h2>Мои оценки</h2>
+            <p class="tab-note" id="ratings-count"></p>
+          </div>
+        </div>
+        <div id="ratings-list" class="ratings-list"></div>
+        <div id="ratings-empty" class="empty-state"></div>
+      </div>
+
+      <!-- ПРОФИЛЬ -->
+      <div id="tab-profile" class="tab-panel" hidden>
+        <div class="profile-layout">
+          <div class="panel profile-card">
+            <h2>Твой профиль</h2>
+            <div class="profile-user" id="profile-user"></div>
+            <div class="radar-box" id="radar-box" aria-label="Радар десяти характеристик вкуса"></div>
+            <p class="profile-dims" id="profile-top-dims"></p>
+          </div>
+          <div class="profile-side">
+            <div class="panel lambda-panel">
+              <h3>Баланс источников профиля</h3>
+              <div class="lambda-bar" id="lambda-bar" role="img" aria-label="Доля анкеты и оценок в профиле">
+                <div class="lambda-part lambda-q" id="lambda-part-q"></div>
+                <div class="lambda-part lambda-h" id="lambda-part-h"></div>
+              </div>
+              <div class="lambda-legend">
+                <span><i class="dot dot-q"></i>Анкета <b id="lambda-q-val"></b></span>
+                <span><i class="dot dot-h"></i>Оценки <b id="lambda-h-val"></b></span>
+              </div>
+              <p class="lambda-note" id="lambda-note"></p>
+            </div>
+            <div class="panel actions-panel">
+              <h3>Управление</h3>
+              <button class="btn btn-ghost btn-block" id="btn-retake-quiz">Пройти анкету заново</button>
+              <button class="btn btn-ghost btn-block" id="btn-reset-ratings">Сбросить все оценки</button>
+              <button class="btn btn-danger-ghost btn-block" id="btn-logout-2">Выйти из аккаунта</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Нижняя навигация (мобильные) -->
+    <nav class="bottom-nav" aria-label="Разделы">
+      <button class="bottom-tab is-active" data-tab="recs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2.5-7 1.5 2h4"/></svg>
+        <span>Для тебя</span>
+      </button>
+      <button class="bottom-tab" data-tab="catalog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>
+        <span>Каталог</span>
+      </button>
+      <button class="bottom-tab" data-tab="ratings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.8-5.4 2.8 1-6.1L3.2 9.5l6.1-.9z"/></svg>
+        <span>Оценки</span>
+      </button>
+      <button class="bottom-tab" data-tab="profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5"/></svg>
+        <span>Профиль</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- ================= МОДАЛКА ФИЛЬМА ================= -->
+  <div id="film-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="fm-title">
+      <button class="icon-btn modal-close" data-close-modal aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+      <div class="fm-head">
+        <div class="fm-poster" id="fm-poster"></div>
+        <div class="fm-head-text">
+          <h3 id="fm-title"></h3>
+          <p class="fm-meta" id="fm-meta"></p>
+          <div class="fm-genres" id="fm-genres"></div>
+          <div class="fm-ring-wrap"><div class="fm-ring" id="fm-ring"><div class="ring-hole"><span id="fm-match"></span></div></div><span class="fm-match-label">совпадение</span></div>
+        </div>
+      </div>
+      <p class="fm-desc" id="fm-desc"></p>
+      <div class="fm-reasons" id="fm-reasons"></div>
+      <div class="fm-section">
+        <h4>Характеристики фильма</h4>
+        <div class="fbars" id="fm-bars"></div>
+      </div>
+      <div class="fm-section">
+        <h4>Твоя оценка</h4>
+        <div class="stars" id="fm-stars" role="radiogroup" aria-label="Оценка от 1 до 5"></div>
+        <button class="link-btn" id="fm-clear-rating" hidden>Убрать оценку</button>
+      </div>
+      <div class="fm-section" id="fm-feedback-section" hidden>
+        <h4>Эта рекомендация тебе интересна?</h4>
+        <div class="fb-buttons">
+          <button class="fb-btn" id="fb-interested">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+            Интересно
+          </button>
+          <button class="fb-btn" id="fb-not-interested">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>
+            Не интересно
+          </button>
+        </div>
+        <p class="fm-feedback-note" id="fm-feedback-note"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= ПОДТВЕРЖДЕНИЕ ================= -->
+  <div id="confirm-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-confirm></div>
+    <div class="modal-sheet confirm-sheet" role="alertdialog" aria-modal="true">
+      <h3 id="confirm-title">Подтверди действие</h3>
+      <p id="confirm-text"></p>
+      <div class="confirm-actions">
+        <button class="btn btn-ghost" id="confirm-cancel">Отмена</button>
+        <button class="btn btn-danger" id="confirm-ok">Подтвердить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Тост -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/domain/vectors.js"></script>
+  <script src="js/data/movies.js"></script>
+  <script src="js/data/questions.js"></script>
+  <script src="js/domain/profile.js"></script>
+  <script src="js/domain/recommend.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
