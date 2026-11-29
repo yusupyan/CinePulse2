@@ -128,12 +128,15 @@ a { color: var(--violet); }
 .link-btn {
   background: none;
   border: none;
-  color: var(--dim);
+  color: var(--violet);
   font-size: 13px;
   text-decoration: underline;
   padding: 6px 0;
+  cursor: pointer;
+  font-family: var(--font-body);
 }
-.link-btn:hover { color: var(--muted); }
+.link-btn:hover { color: var(--pulse); }
+.panel-note .link-btn { display: inline; padding: 0; font-size: inherit; }
 
 /* ---------------- Бренд ---------------- */
 .brand { display: flex; align-items: center; gap: 12px; }
@@ -858,6 +861,13 @@ a { color: var(--violet); }
 }
 .profile-user-info b { font-size: 17px; display: block; }
 .profile-user-info span { color: var(--dim); font-size: 13px; }
+.profile-user-info .profile-email {
+  color: var(--dim);
+  font-size: 12px;
+  word-break: break-all;
+  margin-top: 2px;
+  display: block;
+}
 
 .radar-box {
   display: flex;
@@ -1083,6 +1093,8 @@ a { color: var(--violet); }
 }
 .toast .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px rgba(61, 220, 151, 0.7); flex: 0 0 auto; }
 .toast.is-warn .pulse-dot { background: var(--warn); box-shadow: 0 0 8px rgba(255, 180, 84, 0.7); }
+.toast.is-loading .pulse-dot { background: var(--violet); animation: pulse-blink 1s infinite; }
+@keyframes pulse-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 @keyframes toast-in {
   from { opacity: 0; transform: translate(-50%, 8px); }
   to { opacity: 1; transform: translate(-50%, 0); }

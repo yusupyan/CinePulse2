@@ -36,13 +36,15 @@
       <h1 class="hero-title">Кино, которое <span class="grad-text">бьётся в такт</span> твоему вкусу</h1>
       <p class="hero-sub">Пройди анкету из 12 кадров — получи свой цифровой портрет вкуса. Оценивай фильмы звёздами, и CinePulse подберёт картины под твой ритм.</p>
       <div class="hero-cta">
+        <p id="landing-supabase-error" class="form-error" hidden></p>
         <div class="cta-row">
           <button id="btn-start" class="btn btn-primary btn-lg">Создать аккаунт</button>
-          <button id="btn-login" class="btn btn-ghost btn-lg" hidden>Войти</button>
+          <button id="btn-login" class="btn btn-ghost btn-lg">Войти</button>
         </div>
+        <!-- Старый блок выбора аккаунтов из localStorage больше не нужен —
+             вход теперь по email+паролю через Supabase. -->
         <div id="existing-users" class="existing-users" hidden>
-          <span class="existing-label">Выбери аккаунт:</span>
-          <div id="existing-users-list" class="existing-list"></div>
+          <span class="existing-label">Вход через Supabase Auth</span>
         </div>
       </div>
       <div class="hero-steps">
@@ -77,8 +79,16 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
         </button>
         <h2>Создание аккаунта</h2>
-        <p class="panel-sub">Имя и возраст нужны, чтобы подобрать для тебя фильмы. Логин система создаст сама.</p>
+        <p class="panel-sub">Email и пароль нужны для входа. Имя и возраст — для подбора фильмов.</p>
         <form id="register-form" novalidate>
+          <label class="field">
+            <span class="field-label">Email</span>
+            <input type="email" id="reg-email" name="email" maxlength="80" autocomplete="email" placeholder="you@example.com" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Пароль</span>
+            <input type="password" id="reg-password" name="password" minlength="6" maxlength="100" autocomplete="new-password" placeholder="Минимум 6 символов" required>
+          </label>
           <label class="field">
             <span class="field-label">Имя</span>
             <input type="text" id="reg-name" name="name" maxlength="40" autocomplete="nickname" placeholder="Как к тебе обращаться?">
@@ -90,7 +100,34 @@
           <p id="register-error" class="form-error" role="alert" hidden></p>
           <button type="submit" class="btn btn-primary btn-lg btn-block">Создать и пройти анкету</button>
         </form>
-        <p class="panel-note">Учебный проект: аккаунт хранится локально в твоём браузере, пароль не нужен.</p>
+        <p class="panel-note">Уже есть аккаунт? <button type="button" class="link-btn" id="link-to-login">Войти</button></p>
+        <p class="panel-note">Аккаунт хранится в Supabase (PostgreSQL). Пароль хешируется Supabase Auth.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ВХОД ================= -->
+  <section id="view-login" class="view" hidden>
+    <div class="center-wrap">
+      <div class="panel register-panel">
+        <button class="icon-btn panel-back" id="btn-login-back" aria-label="Назад">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        </button>
+        <h2>Вход</h2>
+        <p class="panel-sub">Введи email и пароль от аккаунта CinePulse.</p>
+        <form id="login-form" novalidate>
+          <label class="field">
+            <span class="field-label">Email</span>
+            <input type="email" id="login-email" name="email" maxlength="80" autocomplete="email" placeholder="you@example.com" required>
+          </label>
+          <label class="field">
+            <span class="field-label">Пароль</span>
+            <input type="password" id="login-password" name="password" maxlength="100" autocomplete="current-password" placeholder="Твой пароль" required>
+          </label>
+          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-lg btn-block">Войти</button>
+        </form>
+        <p class="panel-note">Нет аккаунта? <button type="button" class="link-btn" id="link-to-register">Зарегистрируйся</button></p>
       </div>
     </div>
   </section>
@@ -314,13 +351,24 @@
   <!-- Тост -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <!-- Supabase JS SDK (UMD-сборка, можно обновлять цифру версии) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <!-- Конфиг с URL и anon-ключом — заполни своими значениями из Supabase Dashboard -->
+  <script src="js/supabase-config.js"></script>
+  <!-- Инициализация клиента Supabase -->
+  <script src="js/supabase-client.js"></script>
+  <!-- Модуль авторизации (CP.Auth) -->
+  <script src="js/auth.js"></script>
+  <!-- Домен и данные -->
   <script src="js/domain/vectors.js"></script>
   <script src="js/data/movies.js"></script>
   <script src="js/data/questions.js"></script>
   <script src="js/domain/profile.js"></script>
   <script src="js/domain/recommend.js"></script>
+  <!-- Репозиторий над Supabase (CP.Store) -->
   <script src="js/store.js"></script>
   <script src="js/charts.js"></script>
+  <!-- Оркестратор интерфейса -->
   <script src="js/app.js"></script>
 </body>
 </html>

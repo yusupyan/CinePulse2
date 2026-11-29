@@ -1,13 +1,17 @@
 /* ============================================================
  * CinePulse — Presentation: оркестрация интерфейса
  *
- * НАЗНАЧЕНИЕ: связывает доменные сервисы (js/domain) и локальное
- * хранилище (js/store.js) с экранами. Математика рекомендаций
- * здесь НЕ дублируется — только вызовы CP.Domain и рендер DOM.
+ * НАЗНАЧЕНИЕ: связывает доменные сервисы (js/domain), модуль
+ * авторизации (js/auth.js) и репозиторий Supabase (js/store.js)
+ * с экранами. Математика рекомендаций здесь НЕ дублируется —
+ * только вызовы CP.Domain, CP.Auth, CP.Store и рендер DOM.
  *
- * Сценарий (ТЗ §1.3): аккаунт → анкета (12 кадров) → профиль →
- * оценки 1–5 → пересчёт профиля → рекомендации (top-N, без
- * уже оценённых фильмов) → фидбек (флаг CP.FEATURES.feedback).
+ * Сценарий: регистрация по email+пароль → анкета 12 кадров →
+ * профиль → оценки 1–5 → пересчёт профиля → рекомендации
+ * (top-N, без уже оценённых фильмов) → фидбек.
+ *
+ * Все обращения к Store — асинхронные (Promise), потому что
+ * данные хранятся в Supabase и ходят по сети.
  * ============================================================ */
 (function (global) {
   'use strict';
@@ -32,18 +36,22 @@
     recsShown: PAGE_SIZE,
     modalMovieId: null,
     confirmHandler: null,
-    toastTimer: null
+    toastTimer: null,
+    authUnsub: null      // подписка на изменения сессии
   };
 
   // ---------- тост и подтверждение ----------
   function showToast(text, tone) {
     const t = el('toast');
-    t.className = 'toast' + (tone === 'warn' ? ' is-warn' : '');
+    t.className = 'toast' + (tone === 'warn' ? ' is-warn' : '') + (tone === 'loading' ? ' is-loading' : '');
     t.innerHTML = '<span class="pulse-dot"></span>' + esc(text);
     t.hidden = false;
     clearTimeout(App.toastTimer);
-    App.toastTimer = setTimeout(function () { t.hidden = true; }, 2800);
+    if (tone !== 'loading') {
+      App.toastTimer = setTimeout(function () { t.hidden = true; }, 2800);
+    }
   }
+  function hideToast() { el('toast').hidden = true; }
 
   function askConfirm(text, okLabel, handler) {
     el('confirm-text').textContent = text;
@@ -59,62 +67,77 @@
 
   // ---------- маршрутизация между видами ----------
   function showView(name) {
-    ['view-landing', 'view-register', 'view-quiz', 'view-app'].forEach(function (id) {
+    ['view-landing', 'view-register', 'view-login', 'view-quiz', 'view-app'].forEach(function (id) {
       el(id).hidden = (id !== name);
     });
     global.scrollTo(0, 0);
   }
 
-  function route() {
-    const state = CP.Store.load();
-    const user = state.sessionUserId ? CP.Store.findUser(state.sessionUserId) : null;
-    App.user = user;
-    if (!user) {
+  /** Главная точка входа в роутинг: решает, какой экран показать. */
+  async function route() {
+    // Если Supabase не сконфигурирован — показываем заглушку
+    if (!CP.Supa.ready) {
+      const msg = CP.Supa.error || 'Supabase не инициализирован.';
+      el('landing-supabase-error').textContent = msg;
+      el('landing-supabase-error').hidden = false;
+      el('btn-start').disabled = true;
+      el('btn-login').disabled = true;
       renderLanding();
       showView('view-landing');
       return;
     }
-    if (!user.questionnaire) {
-      startQuiz();
-      showView('view-quiz');
+    el('landing-supabase-error').hidden = true;
+    el('btn-start').disabled = false;
+    el('btn-login').disabled = false;
+
+    // Текущая сессия
+    const sess = await CP.Auth.getSession();
+    if (!sess) {
+      App.user = null;
+      renderLanding();
+      showView('view-landing');
       return;
     }
-    App.currentTab = 'recs';
-    App.recsShown = PAGE_SIZE;
-    switchTab('recs');
-    showView('view-app');
+
+    // Загружаем полные данные пользователя
+    try {
+      const user = await CP.Store.loadCurrentUser();
+      if (!user) {
+        // Профиль ещё не создался (триггер задержался) — выходим
+        await CP.Auth.signOut();
+        App.user = null;
+        renderLanding();
+        showView('view-landing');
+        return;
+      }
+      App.user = user;
+      if (!user.questionnaire) {
+        startQuiz();
+        showView('view-quiz');
+        return;
+      }
+      App.currentTab = 'recs';
+      App.recsShown = PAGE_SIZE;
+      switchTab('recs');
+      showView('view-app');
+    } catch (e) {
+      console.error('[CinePulse] route error:', e);
+      showToast('Ошибка загрузки профиля: ' + e.message, 'warn');
+      await CP.Auth.signOut();
+      App.user = null;
+      renderLanding();
+      showView('view-landing');
+    }
   }
 
   // ---------- лендинг ----------
   function renderLanding() {
-    const state = CP.Store.load();
-    const wrap = el('existing-users');
-    const list = el('existing-users-list');
+    // Кнопка «Войти» всегда видна теперь — вход по email+паролю
     const btnLogin = el('btn-login');
-    list.innerHTML = '';
-    // есть ли уже аккаунты в «базе» (localStorage)?
-    if (!state.users.length) {
-      wrap.hidden = true;
-      btnLogin.hidden = true;
-      return;
-    }
-    // есть аккаунты — показываем кнопку «Войти», но сам список разворачиваем
-    // только по клику (или если уже был развёрнут ранее)
     btnLogin.hidden = false;
-    btnLogin.textContent = wrap.dataset.expanded === '1' ? 'Скрыть аккаунты' : 'Войти';
-    if (wrap.dataset.expanded !== '1') { wrap.hidden = true; return; }
-    wrap.hidden = false;
-    state.users.forEach(function (u) {
-      const b = document.createElement('button');
-      b.className = 'user-chip-btn';
-      b.type = 'button';
-      b.innerHTML = '<span class="pulse-dot"></span>' + esc(u.name);
-      b.addEventListener('click', function () {
-        CP.Store.setSession(u.id);
-        route();
-      });
-      list.appendChild(b);
-    });
+    btnLogin.textContent = 'Войти';
+    // Прячем старый блок выбора существующих аккаунтов — он был для localStorage
+    el('existing-users').hidden = true;
   }
 
   // ---------- регистрация ----------
@@ -132,26 +155,109 @@
       el('register-form').reset();
       el('register-error').hidden = true;
       showView('view-register');
-      el('reg-name').focus();
+      el('reg-email').focus();
     });
+
     el('btn-register-back').addEventListener('click', function () {
       renderLanding();
       showView('view-landing');
     });
 
-    el('register-form').addEventListener('submit', function (e) {
+    // Ссылка «Уже есть аккаунт? Войти» — переход на экран входа
+    el('link-to-login').addEventListener('click', function () {
+      el('login-form').reset();
+      el('login-error').hidden = true;
+      showView('view-login');
+      el('login-email').focus();
+    });
+
+    el('register-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      const err = el('register-error');
+      const btn = e.target.querySelector('button[type="submit"]');
+      const email = el('reg-email').value;
+      const password = el('reg-password').value;
       const name = el('reg-name').value.trim();
       const age = el('reg-age').value;
-      const err = el('register-error');
+
+      btn.disabled = true;
+      btn.textContent = 'Создаём аккаунт…';
+      err.hidden = true;
+
       try {
-        const user = CP.Store.createUser(name, age);
+        // 1. Регистрируемся в Supabase auth
+        await CP.Auth.signUp({ email: email, password: password, name: name, ageCategory: age });
+        // 2. Загружаем профиль (триггер БД уже создал строку в profiles)
+        const user = await CP.Store.loadCurrentUser();
+        if (!user) throw new Error('Профиль не создался — попробуйте войти вручную');
         App.user = user;
         startQuiz();
         showView('view-quiz');
+        showToast('Аккаунт создан — пройди анкету из 12 кадров');
       } catch (ex) {
         err.textContent = ex.message;
         err.hidden = false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Создать и пройти анкету';
+      }
+    });
+  }
+
+  // ---------- вход ----------
+  function initLogin() {
+    el('btn-login').addEventListener('click', function () {
+      el('login-form').reset();
+      el('login-error').hidden = true;
+      showView('view-login');
+      el('login-email').focus();
+    });
+
+    el('btn-login-back').addEventListener('click', function () {
+      renderLanding();
+      showView('view-landing');
+    });
+
+    // Ссылка «Нет аккаунта? Зарегистрируйся»
+    el('link-to-register').addEventListener('click', function () {
+      el('register-form').reset();
+      el('register-error').hidden = true;
+      showView('view-register');
+      el('reg-email').focus();
+    });
+
+    el('login-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const err = el('login-error');
+      const btn = e.target.querySelector('button[type="submit"]');
+      const email = el('login-email').value;
+      const password = el('login-password').value;
+
+      btn.disabled = true;
+      btn.textContent = 'Входим…';
+      err.hidden = true;
+
+      try {
+        await CP.Auth.signIn({ email: email, password: password });
+        const user = await CP.Store.loadCurrentUser();
+        if (!user) throw new Error('Профиль не найден — обратитесь к администратору');
+        App.user = user;
+        if (!user.questionnaire) {
+          startQuiz();
+          showView('view-quiz');
+        } else {
+          App.currentTab = 'recs';
+          App.recsShown = PAGE_SIZE;
+          switchTab('recs');
+          showView('view-app');
+        }
+        showToast('С возвращением, ' + user.name);
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.hidden = false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Войти';
       }
     });
   }
@@ -217,23 +323,29 @@
       : 'Далее <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
   }
 
-  function finishQuiz() {
+  /** Завершение анкеты: построить вектор и сохранить в БД. */
+  async function finishQuiz() {
     const answers = CP.QUESTIONNAIRE.map(function (q) {
       return { id: q.id, value: App.quizAnswers[q.id] };
     });
+    const finishBtn = el('btn-quiz-next');
+    finishBtn.disabled = true;
+    finishBtn.textContent = 'Сохраняем…';
     try {
       const vector = CP.Domain.PreferenceProfileBuilder.build(answers);
-      CP.Store.updateUser(App.user.id, function (u) {
-        u.questionnaire = { answers: answers, submittedAt: new Date().toISOString(), vector: vector };
-      });
-      App.user = CP.Store.findUser(App.user.id);
+      await CP.Store.saveQuestionnaire(App.user.id, answers, vector);
+      // перезагрузим пользователя, чтобы questionnaire подтянулся
+      App.user = await CP.Store.loadCurrentUser();
       App.currentTab = 'recs';
       App.recsShown = PAGE_SIZE;
       switchTab('recs');
       showView('view-app');
       showToast('Профиль сформирован — вот первые совпадения');
     } catch (ex) {
-      showToast('Не удалось построить профиль: ' + ex.message, 'warn');
+      console.error(ex);
+      showToast('Не удалось сохранить анкету: ' + ex.message, 'warn');
+      finishBtn.disabled = false;
+      finishBtn.innerHTML = 'Завершить анкету <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
     }
   }
 
@@ -286,8 +398,6 @@
       rated[movieId] = App.user.ratings[movieId].value;
     });
 
-    // topN = recsShown: каждая «страница» интерфейса честно проходит
-    // через параметр topN генератора (ТЗ §5.5, «например top-10»)
     const result = CP.Domain.RecommendationGenerator.generate(profile.profile, CP.MOVIES, {
       ratingsByMovie: rated,
       excludedByMovie: CP.FEATURES.feedback ? App.user.feedback : {},
@@ -326,9 +436,6 @@
     card.setAttribute('role', 'button');
     card.setAttribute('aria-label', 'Фильм ' + movie.title + ', открыть карточку');
 
-    // Постер — если он есть в каталоге (поле posterUrl). Иначе рисуем
-    // стилизованную обложку с инициалами и годом — выглядит как настоящая
-    // обложка, но не требует внешних ресурсов.
     const posterHtml = movie.posterUrl
       ? '<div class="fc-poster" style="background-image:url(\'' + esc(movie.posterUrl) + '\')">' +
           '<img src="' + esc(movie.posterUrl) + '" alt="Постер фильма ' + esc(movie.title) + '" loading="lazy">' +
@@ -358,8 +465,6 @@
         opts.reasons.map(function (r) { return '<span class="chip chip-reason">' + esc(r.short) + ' ↑</span>'; }).join('') + '</div>';
     }
 
-    // под бейдж оценки всегда резервируется слот — карточка не «прыгает»
-    // при появлении/смене/исчезновении оценки.
     html += '<div class="fc-foot"><div class="stars stars-sm" data-movie="' + movie.id + '"></div>';
     const rating = App.user.ratings[movie.id];
     html += '<span class="fc-rated-slot">';
@@ -403,13 +508,10 @@
     }
   }
 
-  /** Обновляет визуальное состояние звёзд конкретного фильма во всём DOM,
-   *  не пересоздавая кнопки — так анимация не «дёргается» при смене оценки. */
   function updateStarsVisuals(movieId, value) {
     document.querySelectorAll('.stars[data-movie="' + movieId + '"]').forEach(function (c) {
       c.dataset.value = String(value);
       fillStars(c, value);
-      // обновим aria-checked для скринридеров
       c.querySelectorAll('.star').forEach(function (star, idx) {
         star.setAttribute('aria-checked', String((idx + 1) === value));
       });
@@ -423,51 +525,53 @@
     });
   }
 
-  /** Микро-«удар пульса» на чипе баланса — фирменная реакция на оценку. */
   function pulseLambda() {
     const chip = el('lambda-chip');
     chip.style.transform = 'scale(1.06)';
     setTimeout(function () { chip.style.transform = ''; }, 180);
   }
 
-  /** Сохранение оценки: повторная оценка фильма ОБНОВЛЯЕТ оценку.
-   *  firstRatedAt сохраняется при переоценке, чтобы фильм не «прыгал»
-   *  в начало списка «Мои оценки» (фикс бага со стабильной сортировкой). */
-  function setRating(movieId, value) {
+  /**
+   * Сохранение оценки — асинхронное.
+   * Оптимистично обновляем UI, потом сохраняем в БД.
+   * При ошибке — откатываем и показываем тост.
+   */
+  async function setRating(movieId, value) {
+    if (!App.user) return;
+    // оптимистично: кладём оценку в локальный объект пользователя сразу
+    const prev = App.user.ratings[movieId] || null;
+    const now = new Date().toISOString();
+    App.user.ratings[movieId] = {
+      value: value,
+      updatedAt: now,
+      firstRatedAt: prev ? (prev.firstRatedAt || prev.updatedAt) : now
+    };
+    updateStarsVisuals(movieId, value);
+    updateRatedBadges(movieId, value);
+    pulseLambda();
+    renderLambdaChip(getProfileOrWarn());
+    if (App.currentTab === 'recs') renderRecs();
+    if (App.currentTab === 'profile') renderProfile();
+    if (App.modalMovieId === movieId) fillFilmModal(movieId);
+
     try {
       CP.Domain.RatingValue.validate(value);
-      CP.Store.updateUser(App.user.id, function (u) {
-        const existing = u.ratings[movieId];
-        const now = new Date().toISOString();
-        u.ratings[movieId] = {
-          value: value,
-          updatedAt: now,
-          firstRatedAt: existing ? (existing.firstRatedAt || existing.updatedAt) : now
-        };
-      });
-      App.user = CP.Store.findUser(App.user.id);
+      await CP.Store.setRating(App.user.id, movieId, value);
       showToast('Оценка ' + value + ' учтена — профиль обновлён');
-      pulseLambda();
-      // звёзды и бейджи обновляются без полной перерисовки вкладки
-      // — анимация не «дёргается», а рейтинг-строка остаётся на месте
-      updateStarsVisuals(movieId, value);
-      updateRatedBadges(movieId, value);
-      // баланс анкеты/оценок зависит от числа оценок — обновим чип
+    } catch (ex) {
+      // откатываем
+      if (prev) App.user.ratings[movieId] = prev;
+      else delete App.user.ratings[movieId];
+      updateStarsVisuals(movieId, prev ? prev.value : 0);
+      updateRatedBadges(movieId, prev ? prev.value : 0);
       renderLambdaChip(getProfileOrWarn());
-      // вкладка «Для тебя» требует пересчёта: оценённый фильм выбывает из списка
       if (App.currentTab === 'recs') renderRecs();
-      // профиль мог измениться — обновим радар, если виден
       if (App.currentTab === 'profile') renderProfile();
       if (App.modalMovieId === movieId) fillFilmModal(movieId);
-    } catch (ex) {
-      showToast(ex.message, 'warn');
+      showToast('Не удалось сохранить оценку: ' + ex.message, 'warn');
     }
   }
 
-  /** Перерисовывает бейджи «оценено N» на карточках фильма
-   *  без пересоздания самих карточек. Бейдж кладётся в фиксированный
-   *  слот .fc-rated-slot — макет не прыгает. Заодно обновляет aria-label
-   *  строк в «Мои оценки», чтобы скринридер говорил актуальную оценку. */
   function updateRatedBadges(movieId, value) {
     document.querySelectorAll('.film-card').forEach(function (card) {
       const stars = card.querySelector('.stars[data-movie="' + movieId + '"]');
@@ -475,7 +579,6 @@
       const foot = stars.parentElement;
       let slot = card.querySelector('.fc-rated-slot');
       if (!slot) {
-        // на случай старой разметки без слота — создадим его
         slot = document.createElement('span');
         slot.className = 'fc-rated-slot';
         foot.appendChild(slot);
@@ -488,7 +591,6 @@
         slot.appendChild(badge);
       }
     });
-    // обновим aria-label строк «Мои оценки»
     document.querySelectorAll('.rating-row[data-movie="' + movieId + '"]').forEach(function (row) {
       const titleEl = row.querySelector('.rr-title');
       if (titleEl) {
@@ -498,30 +600,63 @@
     });
   }
 
-  function clearRating(movieId) {
-    CP.Store.updateUser(App.user.id, function (u) { delete u.ratings[movieId]; });
-    App.user = CP.Store.findUser(App.user.id);
-    showToast('Оценка убрана');
+  /** Удаление оценки — асинхронное с откатом. */
+  async function clearRating(movieId) {
+    if (!App.user) return;
+    const prev = App.user.ratings[movieId] || null;
+    delete App.user.ratings[movieId];
     updateStarsVisuals(movieId, 0);
     updateRatedBadges(movieId, 0);
     renderLambdaChip(getProfileOrWarn());
     if (App.currentTab === 'recs') renderRecs();
     if (App.currentTab === 'ratings') renderRatings();
     if (App.currentTab === 'profile') renderProfile();
-    fillFilmModal(movieId);
+    if (App.modalMovieId === movieId) fillFilmModal(movieId);
+    try {
+      await CP.Store.clearRating(App.user.id, movieId);
+      showToast('Оценка убрана');
+    } catch (ex) {
+      if (prev) App.user.ratings[movieId] = prev;
+      updateStarsVisuals(movieId, prev ? prev.value : 0);
+      updateRatedBadges(movieId, prev ? prev.value : 0);
+      renderLambdaChip(getProfileOrWarn());
+      if (App.currentTab === 'recs') renderRecs();
+      if (App.currentTab === 'ratings') renderRatings();
+      if (App.currentTab === 'profile') renderProfile();
+      if (App.modalMovieId === movieId) fillFilmModal(movieId);
+      showToast('Не удалось убрать оценку: ' + ex.message, 'warn');
+    }
   }
 
-  function setFeedback(movieId, type) {
-    CP.Store.updateUser(App.user.id, function (u) {
-      if (u.feedback[movieId] === type) delete u.feedback[movieId];
-      else u.feedback[movieId] = type;
-    });
-    App.user = CP.Store.findUser(App.user.id);
+  /** Переключение фидбека — асинхронное. */
+  async function setFeedback(movieId, type) {
+    if (!App.user) return;
+    const prev = App.user.feedback[movieId] || null;
+    if (prev === type) {
+      delete App.user.feedback[movieId];
+    } else {
+      App.user.feedback[movieId] = type;
+    }
     fillFilmModal(movieId);
     if (App.currentTab === 'recs') renderRecs();
     const cur = App.user.feedback[movieId];
     if (cur === 'notInterested') showToast('Уберём этот фильм из рекомендаций', 'warn');
-    if (cur === 'interested') showToast('Спасибо — учтём в подборе');
+    else if (cur === 'interested') showToast('Спасибо — учтём в подборе');
+
+    try {
+      if (cur) {
+        await CP.Store.setFeedback(App.user.id, movieId, cur);
+      } else {
+        await CP.Store.clearFeedback(App.user.id, movieId);
+      }
+    } catch (ex) {
+      // откат
+      if (prev) App.user.feedback[movieId] = prev;
+      else delete App.user.feedback[movieId];
+      fillFilmModal(movieId);
+      if (App.currentTab === 'recs') renderRecs();
+      showToast('Не удалось сохранить фидбек: ' + ex.message, 'warn');
+    }
   }
 
   // ---------- каталог ----------
@@ -543,8 +678,6 @@
   function renderRatings() {
     const list = el('ratings-list');
     list.innerHTML = '';
-    // Сортировка стабильна: по времени ПЕРВОЙ оценки (firstRatedAt),
-    // а не updatedAt — переоценка не уносит фильм в начало списка.
     const entries = Object.keys(App.user.ratings)
       .map(function (movieId) {
         const movie = byId(CP.MOVIES, movieId);
@@ -595,17 +728,14 @@
     el('profile-user').innerHTML =
       '<div class="profile-avatar">' + esc(initial) + '</div>' +
       '<div class="profile-user-info"><b>' + esc(user.name) + '</b>' +
-      '<span>' + esc(user.ageCategory) + ' · в системе с ' + created + '</span></div>';
+      '<span>' + esc(user.ageCategory) + ' · в системе с ' + created + '</span>' +
+      (user.email ? '<span class="profile-email">' + esc(user.email) + '</span>' : '') + '</div>';
 
     const profile = getProfileOrWarn();
     if (!profile) return;
 
-    // Радар обновляется при каждом заходе на вкладку и при каждой оценке
-    // (вызывается из setRating, если мы на профиле) — с плавным морфингом
-    // от прежних значений к новым, чтобы изменения были хорошо видны.
     CP.renderTasteRadar(el('radar-box'), profile.profile);
 
-    // Сильнейшие характеристики итогового профиля — простыми словами
     const top = CP.Domain.DIMENSIONS
       .map(function (d, i) { return { name: d.name, value: profile.profile[i] }; })
       .sort(function (a, b) { return b.value - a.value; })
@@ -613,7 +743,6 @@
     el('profile-top-dims').textContent = 'Тебе ближе всего: ' +
       top.map(function (t) { return t.name; }).join(', ') + '.';
 
-    // баланс анкеты/оценок — простой текст без формул
     const qPct = Math.round(profile.lambda * 100);
     el('lambda-part-q').style.width = qPct + '%';
     el('lambda-part-h').style.width = (100 - qPct) + '%';
@@ -650,7 +779,6 @@
     el('fm-genres').innerHTML = movie.genres.map(function (g) { return '<span class="chip">' + esc(g) + '</span>'; }).join('');
     el('fm-desc').textContent = movie.desc;
 
-    // постер в шапке модалки
     const posterBox = el('fm-poster');
     if (movie.posterUrl) {
       posterBox.className = 'fm-poster';
@@ -667,7 +795,6 @@
     el('fm-match').textContent = pct + '%';
     ring.title = similarity === null ? 'Пройди анкету, чтобы увидеть совпадение' : 'Совпадение с твоим вкусом: ' + similarity.toFixed(3);
 
-    // объяснение «почему тебе»
     const reasons = profile ? CP.Domain.explainRecommendation(profile.profile, movie.vector) : [];
     const rWrap = el('fm-reasons');
     if (reasons.length) {
@@ -677,7 +804,6 @@
       rWrap.innerHTML = '<span class="fc-reasons-label">Близок к твоему вкусу по общей атмосфере</span>';
     }
 
-    // 10 характеристик полосками
     const bars = el('fm-bars');
     bars.innerHTML = '';
     CP.Domain.DIMENSIONS.forEach(function (d, i) {
@@ -690,20 +816,15 @@
       bars.appendChild(row);
     });
 
-    // оценка: при переоценке звёзды обновляются на месте, не пересоздаются
-    // — иначе CSS-анимация «дёргается» и звёзды визуально пропадают на кадр.
     const rating = App.user.ratings[movieId];
     const starsBox = el('fm-stars');
     if (!starsBox.dataset.movie || starsBox.dataset.movie !== String(movieId) || starsBox.childElementCount === 0) {
-      // первый показ модалки для этого фильма — строим звёзды
       renderStars(starsBox, movieId, rating ? rating.value : 0);
     } else {
-      // модалка уже открыта на этом фильме — обновим визуал без пересоздания
       updateStarsVisuals(movieId, rating ? rating.value : 0);
     }
     el('fm-clear-rating').hidden = !rating;
 
-    // фидбек — только если функция включена
     const fbSection = el('fm-feedback-section');
     fbSection.hidden = !CP.FEATURES.feedback;
     if (CP.FEATURES.feedback) {
@@ -717,47 +838,44 @@
     }
   }
 
-  // ---------- init ----------
-  function init() {
-    initRegister();
+  // ---------- выход ----------
+  async function logout() {
+    await CP.Auth.signOut();
+    App.user = null;
+    renderLanding();
+    showView('view-landing');
+    showToast('Вы вышли из аккаунта');
+  }
 
-    // лого в шапке: всегда возвращает на главную
+  // ---------- init ----------
+  async function init() {
+    initRegister();
+    initLogin();
+
     el('brand-landing').addEventListener('click', function () {
-      // уже на лендинге — просто скролл наверх
       global.scrollTo({ top: 0, behavior: 'smooth' });
     });
     el('brand-app').addEventListener('click', function () {
-      // в приложении «главная» = вкладка «Для тебя»
       switchTab('recs');
       global.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-
-    // кнопка «Войти» на лендинге: показывает список существующих аккаунтов
-    el('btn-login').addEventListener('click', function () {
-      const wrap = el('existing-users');
-      wrap.dataset.expanded = wrap.dataset.expanded === '1' ? '0' : '1';
-      renderLanding();
     });
 
     // анкета
     el('btn-quiz-prev').addEventListener('click', function () {
       if (App.quizIndex > 0) { App.quizIndex--; renderQuiz(); }
     });
-    el('btn-quiz-next').addEventListener('click', function () {
+    el('btn-quiz-next').addEventListener('click', async function () {
       if (App.quizIndex < CP.QUESTIONNAIRE.length - 1) { App.quizIndex++; renderQuiz(); }
-      else finishQuiz();
+      else await finishQuiz();
     });
     el('btn-quiz-abort').addEventListener('click', function () {
-      askConfirm('Прервать анкету? Ответы этого захода не сохранятся.', 'Прервать', function () {
+      askConfirm('Прервать анкету? Ответы этого захода не сохранятся.', 'Прервать', async function () {
         closeConfirm();
-        App.user = null;
-        CP.Store.setSession(null);
-        renderLanding();
-        showView('view-landing');
+        await logout();
       });
     });
 
-    // вкладки (верхние и нижние)
+    // вкладки
     document.querySelectorAll('.tab, .bottom-tab').forEach(function (btn) {
       btn.addEventListener('click', function () { switchTab(btn.dataset.tab); });
     });
@@ -769,37 +887,35 @@
 
     // профиль: управление
     el('btn-retake-quiz').addEventListener('click', function () {
-      askConfirm('Пройти анкету заново? Текущий профиль будет пересчитан, оценки останутся.', 'Пройти заново', function () {
+      askConfirm('Пройти анкету заново? Текущий профиль будет пересчитан, оценки останутся.', 'Пройти заново', async function () {
         closeConfirm();
+        // Удаляем анкету, чтобы finishQuiz сделал чистый insert
+        try { await CP.Store.deleteQuestionnaire(App.user.id); } catch (e) { console.warn(e); }
+        // Локально убираем анкету, чтобы UI шёл в режим квиза
+        if (App.user) App.user.questionnaire = null;
         startQuiz();
         showView('view-quiz');
       });
     });
     el('btn-reset-ratings').addEventListener('click', function () {
-      askConfirm('Сбросить все оценки и отметки «не интересно»? Профиль вернётся к состоянию анкеты.', 'Сбросить', function () {
+      askConfirm('Сбросить все оценки и отметки «не интересно»? Профиль вернётся к состоянию анкеты.', 'Сбросить', async function () {
         closeConfirm();
-        CP.Store.updateUser(App.user.id, function (u) {
-          u.ratings = {};
-          u.feedback = {};
-        });
-        App.user = CP.Store.findUser(App.user.id);
-        App.recsShown = PAGE_SIZE;
-        showToast('Оценки сброшены');
-        switchTab('recs');
+        try {
+          await CP.Store.resetRatingsAndFeedback(App.user.id);
+          App.user.ratings = {};
+          App.user.feedback = {};
+          App.recsShown = PAGE_SIZE;
+          showToast('Оценки сброшены');
+          switchTab('recs');
+        } catch (ex) {
+          showToast('Не удалось сбросить: ' + ex.message, 'warn');
+        }
       });
     });
     el('btn-logout').addEventListener('click', logout);
     el('btn-logout-2').addEventListener('click', logout);
 
-    function logout() {
-      CP.Store.setSession(null);
-      App.user = null;
-      renderLanding();
-      showView('view-landing');
-    }
-
-    // модалка фильма: клик по бэкдропу ИЛИ по крестику закрывает.
-    // Используем closest — клик на SVG-иконку внутри кнопки тоже сработает.
+    // модалка фильма
     el('film-modal').addEventListener('click', function (e) {
       const closer = e.target.closest('[data-close-modal]');
       if (closer) closeFilmModal();
@@ -814,7 +930,7 @@
       if (App.modalMovieId) setFeedback(App.modalMovieId, 'notInterested');
     });
 
-    // модалка подтверждения — такая же логика с closest
+    // модалка подтверждения
     el('confirm-modal').addEventListener('click', function (e) {
       const closer = e.target.closest('[data-close-confirm]');
       if (closer) closeConfirm();
@@ -831,6 +947,25 @@
       else if (!el('confirm-modal').hidden) closeConfirm();
     });
 
+    // Подписка на изменения сессии: если пользователь выйдет
+    // в другой вкладке — здесь тоже сработает route() и вернёт на лендинг.
+    if (CP.Supa.ready) {
+      App.authUnsub = CP.Auth.onAuthChange(function (event, user) {
+        // SIGNED_OUT — выходим на лендинг
+        if (event === 'SIGNED_OUT') {
+          App.user = null;
+          renderLanding();
+          showView('view-landing');
+        }
+        // SIGNED_IN обрабатываем явно только при интерактивном входе —
+        // чтобы не гонять route() на каждый TOKEN_REFRESHED
+        if (event === 'SIGNED_IN' && !App.user) {
+          route();
+        }
+      });
+    }
+
+    // первый роутинг — после загрузки DOM
     route();
   }
 
