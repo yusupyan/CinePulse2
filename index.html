@@ -242,20 +242,20 @@
             <h2>Для тебя<span id="recs-user-name" class="tab-head-accent"></span></h2>
             <p class="tab-note" id="recs-note"></p>
           </div>
-          <div class="recs-head-right">
-            <label class="search-box recs-search-box">
-              <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>
-              </svg>
-              <input type="search" id="recs-search" placeholder="Найти фильм…" aria-label="Поиск в рекомендациях">
-            </label>
-            <div class="lambda-chip" id="lambda-chip" title="Сколько весят ответы анкеты, а сколько — твои оценки"></div>
-          </div>
+          <div class="lambda-chip" id="lambda-chip" title="Сколько весят ответы анкеты, а сколько — твои оценки"></div>
         </div>
-        <!-- Переключатель: новые рекомендации / смотреть ещё раз -->
-        <div class="recs-toggle" role="tablist" aria-label="Режим просмотра">
-          <button class="recs-toggle-btn is-active" data-recs-mode="new" role="tab" aria-selected="true">Новые фильмы</button>
-          <button class="recs-toggle-btn" data-recs-mode="rewatch" role="tab" aria-selected="false">Смотреть ещё раз</button>
+        <!-- Переключатель + поиск на одной линии -->
+        <div class="recs-toggle-row">
+          <div class="recs-toggle" role="tablist" aria-label="Режим просмотра">
+            <button class="recs-toggle-btn is-active" data-recs-mode="new" role="tab" aria-selected="true">Новые фильмы</button>
+            <button class="recs-toggle-btn" data-recs-mode="rewatch" role="tab" aria-selected="false">Смотреть ещё раз</button>
+          </div>
+          <label class="search-box recs-search-box">
+            <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>
+            </svg>
+            <input type="search" id="recs-search" placeholder="Найти фильм…" aria-label="Поиск в рекомендациях">
+          </label>
         </div>
         <!-- Фильтры в рекомендациях -->
         <div class="filters-bar recs-filters" id="recs-filters-bar">
@@ -292,6 +292,18 @@
           <div class="filter-group">
             <label class="filter-label">Жанр</label>
             <select id="recs-filter-genre" class="filter-select">
+              <option value="">Любой</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label">Режиссёр</label>
+            <select id="recs-filter-director" class="filter-select">
+              <option value="">Любой</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label">Актёр</label>
+            <select id="recs-filter-actor" class="filter-select">
               <option value="">Любой</option>
             </select>
           </div>
