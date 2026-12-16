@@ -1000,14 +1000,33 @@ a { color: var(--violet); }
 
 .recs-more { text-align: center; margin-top: 18px; }
 
-/* Поиск в рекомендациях — справа, как в каталоге */
-.recs-head-right {
+/* Поиск в рекомендациях — на одной линии с переключателем */
+.recs-toggle-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
+  margin: 16px 0 20px;
+  flex-wrap: wrap;
 }
-.recs-search-box {
+.recs-toggle-row .recs-toggle {
+  margin: 0;
+}
+.recs-toggle-row .recs-search-box {
   min-width: 200px;
+  max-width: 300px;
+}
+
+@media (max-width: 560px) {
+  .recs-toggle-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .recs-toggle-row .recs-search-box {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
 }
 
 /* Режиссёр и актёры в карточке фильма */
