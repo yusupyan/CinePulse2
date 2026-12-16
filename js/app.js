@@ -464,9 +464,11 @@
     var recsFilters = {
       mood: el('recs-filter-mood') ? el('recs-filter-mood').value : '',
       year: el('recs-filter-year') ? el('recs-filter-year').value : '',
-      genre: el('recs-filter-genre') ? el('recs-filter-genre').value : ''
+      genre: el('recs-filter-genre') ? el('recs-filter-genre').value : '',
+      director: el('recs-filter-director') ? el('recs-filter-director').value : '',
+      actor: el('recs-filter-actor') ? el('recs-filter-actor').value : ''
     };
-    var hasRecsFilters = recsFilters.mood || recsFilters.year || recsFilters.genre;
+    var hasRecsFilters = recsFilters.mood || recsFilters.year || recsFilters.genre || recsFilters.director || recsFilters.actor;
 
     const grid = el('recs-grid');
     grid.innerHTML = '';
@@ -887,7 +889,7 @@
     'adrenaline': { dims: [5], minVal: 0.6 }    // tension (high)
   };
 
-  /** Check if movie matches recs filters (mood, year, genre) */
+  /** Check if movie matches recs filters (mood, year, genre, director, actor) */
   function matchesRecsFilters(movie, f) {
     if (f.mood) {
       var moodDef = MOOD_DIMS[f.mood];
@@ -905,6 +907,12 @@
     }
     if (f.genre) {
       if (!movie.genres || movie.genres.indexOf(f.genre) === -1) return false;
+    }
+    if (f.director) {
+      if (movie.director !== f.director) return false;
+    }
+    if (f.actor) {
+      if (!movie.actors || movie.actors.indexOf(f.actor) === -1) return false;
     }
     return true;
   }
@@ -1271,7 +1279,6 @@
     // Фильтры рекомендаций
     var recsGenreSelect = el('recs-filter-genre');
     if (recsGenreSelect) {
-      // Populate recs genre filter
       var allGenres = new Set();
       CP.MOVIES.forEach(function (m) {
         (m.genres || []).forEach(function (g) { allGenres.add(g); });
@@ -1282,7 +1289,31 @@
         recsGenreSelect.appendChild(o);
       });
     }
-    ['recs-filter-mood', 'recs-filter-year', 'recs-filter-genre'].forEach(function (fid) {
+    // Populate recs director filter
+    var recsDirSelect = el('recs-filter-director');
+    if (recsDirSelect) {
+      var allDirs = new Set();
+      CP.MOVIES.forEach(function (m) { if (m.director) allDirs.add(m.director); });
+      Array.from(allDirs).sort().forEach(function (d) {
+        var o = document.createElement('option');
+        o.value = d; o.textContent = d;
+        recsDirSelect.appendChild(o);
+      });
+    }
+    // Populate recs actor filter
+    var recsActorSelect = el('recs-filter-actor');
+    if (recsActorSelect) {
+      var allActors = new Set();
+      CP.MOVIES.forEach(function (m) {
+        (m.actors || []).forEach(function (a) { if (a) allActors.add(a); });
+      });
+      Array.from(allActors).sort().forEach(function (a) {
+        var o = document.createElement('option');
+        o.value = a; o.textContent = a;
+        recsActorSelect.appendChild(o);
+      });
+    }
+    ['recs-filter-mood', 'recs-filter-year', 'recs-filter-genre', 'recs-filter-director', 'recs-filter-actor'].forEach(function (fid) {
       var sel = el(fid);
       if (sel) sel.addEventListener('change', function () {
         App.recsShown = 5;
@@ -1292,7 +1323,7 @@
     var recsFilterReset = el('recs-filter-reset');
     if (recsFilterReset) {
       recsFilterReset.addEventListener('click', function () {
-        ['recs-filter-mood', 'recs-filter-year', 'recs-filter-genre'].forEach(function (fid) {
+        ['recs-filter-mood', 'recs-filter-year', 'recs-filter-genre', 'recs-filter-director', 'recs-filter-actor'].forEach(function (fid) {
           if (el(fid)) el(fid).value = '';
         });
         if (el('recs-search')) el('recs-search').value = '';
